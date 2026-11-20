@@ -1,0 +1,42 @@
+name: "ghost"
+topology:
+  nodes:
+    bridge:
+      kind: bridge
+
+    victim-client:
+      kind: linux
+      image: registry.example.com/challenges/ghost/victim-client:latest
+      image-pull-policy: Never
+      network-mode: none
+      # raw AF_PACKET socket needs NET_RAW (+ NET_ADMIN to set the address)
+      cap-add:
+        - NET_RAW
+        - NET_ADMIN
+      binds:
+        - /app/flag.txt:/flag.txt
+
+    attacker-client:
+      kind: linux
+      image: registry.example.com/templates/kali:v1
+      image-pull-policy: Never
+      ports:
+        - 2222:2222
+      env:
+        USER_NAME: ${SSH_USER}
+        USER_PASSWORD: ${SSH_PASSWORD}
+        NETWORK_IP: 192.168.0.137/24
+
+  links:
+    - endpoints:
+        - node: victim-client
+          interface: eth1
+        - node: bridge
+          interface: eth1
+      type: veth
+    - endpoints:
+        - node: attacker-client
+          interface: eth1
+        - node: bridge
+          interface: eth2
+      type: veth

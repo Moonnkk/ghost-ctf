@@ -1,0 +1,7 @@
+{
+	"auths": {
+		"registry.example.com": {
+			"auth": "<BASE64-ENCODED user:password>"
+		}
+	}
+}

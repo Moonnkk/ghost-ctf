@@ -1,0 +1,10 @@
+# secrets / per-deploy — never commit these
+# real registry login; create from config.json.example
+config.json
+# the real flag; create from flag.txt.example at deploy
+flag.txt
+
+# python / test artifacts
+__pycache__/
+*.pyc
+*.pcap
