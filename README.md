@@ -2,8 +2,12 @@
 
 A containerlab challenge for *Kommunikations- und Netztechnik*. The whole attack
 surface is **bytes on the wire**: there is no binary and no source for the player
-to read, so the protocol and its channel coding have to be reconstructed from
-captured traffic alone.
+to read, so the covert channel has to be found and reconstructed from captured
+traffic alone.
+
+> This `main` branch is the **approachable edition** (no error-correcting codes,
+> no crypto). The harder edition with Hamming(7,4) + interleaving lives on the
+> **`hard-fec`** branch.
 
 ---
 
@@ -11,16 +15,14 @@ captured traffic alone.
 
 > Unsere Kollegen aus dem physical Red-Team haben eine Kali-Maschine im
 > Angreifernetz platziert. Ein kompromittierter Host funkt pausenlos – aber im
-> Klartext ist nichts zu finden. Die Nutzdaten sind belanglos; interessanter ist,
-> *wie* gesendet wird. Angeblich ist der „Kanal" so schlecht, dass die Daten
-> **redundant codiert** übertragen werden müssen. Hol dir, was der Host verliert.
+> Klartext ist nichts zu finden. Die Nutzdaten sind belanglos; das Geheimnis
+> steckt darin, *wie* gesendet wird. Hol dir, was der Host verliert.
 >
 > Das angegriffene Netz befindet sich auf `eth1`.
 
-Difficulty: hard, but **~1–2 h with the hint ladder** in
-[`HINTS.md`](HINTS.md) (3 tiers, meant to cost points). Suggested points: 150.
-Without hints it is deliberately open-ended — the discovery of the channel is
-the AI-resistant part.
+Difficulty: medium. With the hint ladder in [`HINTS.md`](HINTS.md) (3 tiers,
+meant to cost points) it is a **~30–60 min** solve; without hints the discovery
+of the channel is the open-ended, AI-resistant part. Suggested points: 100.
 
 ---
 
@@ -33,41 +35,41 @@ attacker-client (.137, Kali) ─┘
 ```
 
 The victim beacons a directed broadcast (`192.168.0.255:1337`, plus decoys on
-other ports) roughly every 30 ms, so a passive sniffer on the bridge sees
-everything — no MITM required for the base version.
+other ports), so a passive sniffer on the bridge sees everything — no MITM
+required.
 
 ## What the victim actually does
 
-Every carrier packet carries **one bit** of the flag, hidden as the **parity of
-its 16-bit IP identification field**. The bitstream is, in order:
+Each carrier packet carries **one byte** of the flag, hidden in the **low 8 bits
+of its IP identification field** (the high 8 bits are random, so the IDs look
+normal). The byte stream is framed so it can be found and bounded:
 
-1. the flag prefixed with a 1-byte length,
-2. **Hamming(7,4)** forward error correction on every nibble,
-3. a **block interleaver** (depth 8) to spread burst errors,
-4. a 32-bit **CCSDS sync marker** (`0x1ACFFC1D`) in front of each frame,
+```
+frame = SYNC (0xAA 0x55)  ||  length (1 byte)  ||  flag bytes
+```
 
-sent back to back forever. The transmitter injects a couple of short **burst
-errors** into every frame's payload (never the sync marker) and sprinkles
-**decoy packets** on other UDP ports — so a naïve "just read the low bit"
-approach yields garbage and the player is forced to recover and use the code.
-
-The exact coding chain is defined once in [`ghost_codec.py`](ghost_codec.py) and
-shared by the transmitter and the reference solver.
+sent back to back forever. Decoy packets on other UDP ports provide light
+camouflage, so the player still has to figure out which flow is the carrier.
+No error-correcting code, no interleaving, no crypto — just a covert channel
+plus framing. The scheme is defined once in [`ghost_codec.py`](ghost_codec.py)
+and shared by the transmitter and the reference solver.
 
 ## Files
 
 | Path | Role |
 |------|------|
-| `ghost_codec.py` | the coding chain (Hamming + interleaver + framing), shared |
+| `ghost_codec.py` | the framing scheme (SYNC + length), shared |
 | `victim-client/ghost_tx.py` | transmitter (pure-python raw sockets, no deps) |
 | `victim-client/entrypoint.sh` | static addressing + launch |
 | `ghost.clab.yaml` | topology |
-| `challenge.containerfile`, `build.sh`, `config.json` | packaging (from template) |
+| `challenge.containerfile`, `build.sh`, `config.json.example` | packaging |
 | `solution/ghost_solver.py` | **author-only** reference solver + intended path |
+| `HINTS.md` | **author-only** 3-tier hint ladder for the platform |
 | `tests/test_end_to_end.py` | offline validation (no Docker) |
-| `SOLUTION.md` | **author-only** walkthrough, difficulty knobs, AI-resistance notes |
+| `SOLUTION.md` | **author-only** walkthrough + difficulty knobs |
 
-> ⚠️ `solution/` and `SOLUTION.md` must **not** ship to players.
+> ⚠️ `solution/`, `SOLUTION.md` and `HINTS.md` must **not** ship to players as
+> files — load the hints into the platform's hint system instead.
 
 ## Deploy
 
@@ -88,5 +90,5 @@ create them from the `*.example` files at deploy time.
 python3 tests/test_end_to_end.py
 ```
 
-This drives the real transmitter builders into a synthetic pcap and runs the
-real solver against it (expect `20/20`).
+Drives the real transmitter builders into a synthetic pcap and runs the real
+solver against it (expect `20/20` and `50/50`).

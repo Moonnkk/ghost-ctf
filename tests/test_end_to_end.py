@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Local end-to-end test for GHOST — no Docker needed.
 
-Generates a realistic capture (carrier packets with IP-ID parity, decoy packets,
-burst errors, multiple frames) by driving the *real* transmitter packet builders
-from victim-client/ghost_tx.py, writes it as a classic pcap, then runs the
-*real* reference solver solution/ghost_solver.py against it and checks the flag.
+Drives the real transmitter packet builders (victim-client/ghost_tx.py) into a
+synthetic pcap (carrier packets with the flag in the IP-ID low byte, plus decoy
+packets), then runs the real reference solver (solution/ghost_solver.py) and
+checks the flag.
 """
 import os
 import sys
@@ -23,7 +23,6 @@ def load(name, path):
     return mod
 
 
-# shared codec lives at the lab root; make "import ghost_codec" resolve to it
 sys.path.insert(0, ROOT)
 import ghost_codec as gc                                   # noqa: E402
 tx = load("ghost_tx", os.path.join(ROOT, "victim-client", "ghost_tx.py"))
@@ -41,24 +40,17 @@ def write_pcap(path, frames):
 def build_capture(flag, n_frames, seed=0):
     random.seed(seed)
     src_mac = b"\x02\x00\x00\x00\x00\x02"
-    frame_bits = gc.frame_bits(flag)
-    pre_len = gc.PREAMBLE_LEN
+    frame = gc.frame_bytes(flag)
     pkts = []
-    # start mid-stream so the solver has to lock sync, not assume offset 0
+    # start mid-stream so the solver has to find SYNC, not assume offset 0
     for _ in range(random.randint(5, 40)):
         pkts.append(tx.one_packet(src_mac, "192.168.0.2", "192.168.0.255",
                                   random.getrandbits(16),
                                   random.choice(tx.DECOY_DPORTS), b"noise"))
     for _ in range(n_frames):
-        noise = set()
-        for _ in range(random.randint(*tx.BURSTS_PER_FRAME)):
-            start = random.randrange(pre_len, len(frame_bits) - tx.BURST_LEN[1])
-            for i in range(start, start + random.randint(*tx.BURST_LEN)):
-                noise.add(i)
-        for idx, bit in enumerate(frame_bits):
-            txbit = bit ^ (1 if idx in noise else 0)
+        for value in frame:
             pkts.append(tx.one_packet(src_mac, "192.168.0.2", "192.168.0.255",
-                                      tx.ipid_for_bit(txbit), tx.CARRIER_DPORT,
+                                      tx.ipid_for_byte(value), tx.CARRIER_DPORT,
                                       b"GHOSTBEACON"))
             if random.random() < tx.DECOY_PROB:
                 pkts.append(tx.one_packet(src_mac, "192.168.0.2", "192.168.0.255",
@@ -69,31 +61,28 @@ def build_capture(flag, n_frames, seed=0):
 
 
 def main():
-    flag = b"NETSEC{h4mming_h1des_in_the_ip_id_parity}"
+    flag = b"NETSEC{a_byte_per_packet_in_the_ip_id}"
     out = os.path.join(HERE, "ghost_sample.pcap")
 
     passed = 0
     for seed in range(20):
-        pkts = build_capture(flag, n_frames=6, seed=seed)
-        write_pcap(out, pkts)
-        got = solver.solve(out, verbose=False)
-        if got == flag:
+        write_pcap(out, build_capture(flag, n_frames=3, seed=seed))
+        if solver.solve(out, verbose=False) == flag:
             passed += 1
         else:
-            print("  seed %d FAILED -> %r" % (seed, got))
+            print("  seed %d FAILED" % seed)
     print("end-to-end: %d/20 captures decoded correctly" % passed)
 
-    # single-frame robustness: can one clean-ish frame be enough?
+    # even a single frame should decode (no error correction needed)
     one = 0
     for seed in range(50):
-        pkts = build_capture(flag, n_frames=1, seed=100 + seed)
-        write_pcap(out, pkts)
+        write_pcap(out, build_capture(flag, n_frames=1, seed=100 + seed))
         if solver.solve(out, verbose=False) == flag:
             one += 1
     print("single-frame captures decoded: %d/50" % one)
 
     os.remove(out)
-    assert passed == 20, "multi-frame decode must be 100%%"
+    assert passed == 20 and one == 50, "decode must be 100%%"
     print("OK")
 
 

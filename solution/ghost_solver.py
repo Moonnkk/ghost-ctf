@@ -2,24 +2,21 @@
 """GHOST reference solver — the author's intended path. Pure python, no deps.
 
 Usage:
-    tcpdump -i eth1 -w ghost.pcap 'udp'       # capture a minute or two
+    tcpdump -i eth1 -w ghost.pcap udp        # capture ~30 s
     python3 ghost_solver.py ghost.pcap
 
-Pipeline (the inverse of ghost_tx):
+Pipeline (inverse of ghost_tx):
   1. parse Ethernet / IPv4 / UDP from the pcap
   2. keep only the carrier flow: UDP to port 1337
-  3. read the parity of every carrier packet's IP-ID, in capture order -> bits
-  4. lock onto the 32-bit CCSDS sync marker to find frame boundaries
-  5. for each frame: de-interleave, Hamming-decode, read the length byte
-  6. majority-vote the decoded flag across all captured frames
+  3. take the low byte of each carrier packet's IP-ID, in capture order
+  4. find the SYNC marker (0xAA 0x55), read the length byte, return that many
+     bytes — that's the flag
 
-This file is NOT shipped to the player. It exists to self-test the lab and to
-document the intended solution.
+Not shipped to players; used to self-test the lab and document the intended path.
 """
 import sys
 import os
 import struct
-import collections
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import ghost_codec as gc
@@ -50,8 +47,8 @@ def iter_pcap(path):
             yield data
 
 
-def carrier_ipid(frame):
-    """Return the IP-ID if `frame` is a UDP packet to CARRIER_DPORT, else None."""
+def carrier_low_byte(frame):
+    """Low byte of the IP-ID if `frame` is a UDP packet to CARRIER_DPORT, else None."""
     if len(frame) < 34 or frame[12:14] != b"\x08\x00":
         return None
     ip = frame[14:]
@@ -62,56 +59,25 @@ def carrier_ipid(frame):
     dport = struct.unpack("!H", ip[ihl + 2:ihl + 4])[0]
     if dport != CARRIER_DPORT:
         return None
-    return ident
-
-
-def parity16(x):
-    return bin(x).count("1") & 1
+    return ident & 0xff
 
 
 def solve(path, verbose=True):
-    bits = []
+    stream = bytearray()
     for fr in iter_pcap(path):
-        ident = carrier_ipid(fr)
-        if ident is not None:
-            bits.append(parity16(ident))
-
+        b = carrier_low_byte(fr)
+        if b is not None:
+            stream.append(b)
     if verbose:
-        print("[*] carrier bits recovered: %d" % len(bits), file=sys.stderr)
-
-    pre = gc.preamble_bits()
-    n = gc.PREAMBLE_LEN
-    offs = [i for i in range(0, len(bits) - n + 1) if bits[i:i + n] == pre]
-    if verbose:
-        print("[*] sync markers found: %d" % len(offs), file=sys.stderr)
-
-    results = collections.Counter()
-    # frames delimited by two consecutive sync markers
-    for a, b in zip(offs, offs[1:]):
-        payload = bits[a + n:b]
-        try:
-            results[gc.decode_payload(payload)] += 1
-        except Exception:
-            pass
-    # plus the trailing frame (sync to end of capture) using the modal frame length
-    if len(offs) >= 2:
-        gap = collections.Counter(b - a for a, b in zip(offs, offs[1:])).most_common(1)[0][0]
-        a = offs[-1]
-        payload = bits[a + n:a + gap]
-        if len(payload) == gap - n:
-            try:
-                results[gc.decode_payload(payload)] += 1
-            except Exception:
-                pass
-
-    if not results:
+        print("[*] carrier bytes recovered: %d" % len(stream), file=sys.stderr)
+    try:
+        flag = gc.decode_stream(stream)
+    except ValueError:
         if verbose:
-            print("[-] no frame decoded", file=sys.stderr)
+            print("[-] no complete frame found", file=sys.stderr)
         return None
-    flag, score = results.most_common(1)[0]
     if verbose:
-        print("[+] decoded %d frame(s); winner seen %dx" %
-              (sum(results.values()), score), file=sys.stderr)
+        print("[+] flag recovered (%d bytes)" % len(flag), file=sys.stderr)
     return flag
 
 
