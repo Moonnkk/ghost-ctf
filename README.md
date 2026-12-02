@@ -11,13 +11,16 @@ captured traffic alone.
 
 > Unsere Kollegen aus dem physical Red-Team haben eine Kali-Maschine im
 > Angreifernetz platziert. Ein kompromittierter Host funkt pausenlos – aber im
-> Klartext ist nichts zu finden. Angeblich ist der „Kanal" so schlecht, dass die
-> Daten **redundant codiert** übertragen werden müssen. Hol dir, was der Host
-> verliert.
+> Klartext ist nichts zu finden. Die Nutzdaten sind belanglos; interessanter ist,
+> *wie* gesendet wird. Angeblich ist der „Kanal" so schlecht, dass die Daten
+> **redundant codiert** übertragen werden müssen. Hol dir, was der Host verliert.
 >
 > Das angegriffene Netz befindet sich auf `eth1`.
 
-That is the only hint the player gets. (Difficulty: hard. Suggested points: 150.)
+Difficulty: hard, but **~1–2 h with the hint ladder** in
+[`HINTS.md`](HINTS.md) (3 tiers, meant to cost points). Suggested points: 150.
+Without hints it is deliberately open-ended — the discovery of the channel is
+the AI-resistant part.
 
 ---
 

@@ -32,9 +32,9 @@ DST_IP           = "192.168.0.255"          # directed broadcast: floods the seg
 CARRIER_DPORT    = 1337
 DECOY_DPORTS     = [137, 5353, 9100, 161]
 BIT_INTERVAL     = float(os.environ.get("GHOST_INTERVAL", "0.03"))
-DECOY_PROB       = 0.5
-BURSTS_PER_FRAME = (1, 2)                    # how many burst errors per frame
-BURST_LEN        = (2, 5)                    # length of each burst (<= interleave depth)
+DECOY_PROB       = 0.3                       # lighter camouflage -> carrier easier to spot
+BURSTS_PER_FRAME = (1, 1)                    # one short burst per frame (still forces FEC use)
+BURST_LEN        = (2, 4)                    # length of each burst (<= interleave depth)
 
 ETH_P_ALL = 0x0003
 
