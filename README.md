@@ -92,3 +92,11 @@ python3 tests/test_end_to_end.py
 
 Drives the real transmitter builders into a synthetic pcap and runs the real
 solver against it (expect `20/20` and `50/50`).
+
+## License
+
+GPL-3.0-or-later — see [`LICENSE`](LICENSE). Copyleft: forks and derivatives
+must stay under the GPL and ship their source.
+
+> Note: before using this as a live challenge, strip the author-only spoilers
+> (`solution/`, `SOLUTION.md`, `HINTS.md`) from what players can reach.
